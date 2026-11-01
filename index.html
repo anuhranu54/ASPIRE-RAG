@@ -1,0 +1,415 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1220">
+    <title>ASPIRE-RAG | Privacy Intelligence</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-shell">
+
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <a class="brand" href="#" aria-label="ASPIRE-RAG home">
+                <div class="brand-icon">A</div>
+                <div>
+                    <h2>ASPIRE<span>-RAG</span></h2>
+                    <p>PRIVACY INTELLIGENCE</p>
+                </div>
+            </a>
+
+            <div class="workspace-label">WORKSPACE</div>
+
+            <nav class="navigation" aria-label="Main navigation">
+                <button class="nav-item active" data-view="overview">
+                    <span>▦</span> Overview
+                </button>
+                <button class="nav-item" data-view="assistant">
+                    <span>✳</span> AI Assistant
+                </button>
+                <button class="nav-item" data-view="documents">
+                    <span>▤</span> Documents
+                </button>
+                <button class="nav-item" data-view="workflow">
+                    <span>◇</span> Privacy Workflow
+                </button>
+                <button class="nav-item" data-view="security">
+                    <span>⬡</span> Security Center
+                </button>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <div class="connection-card">
+                    <span class="status-dot" id="sidebar-status-dot"></span>
+                    <div>
+                        <strong>Backend connection</strong>
+                        <p id="sidebar-status">Checking connection...</p>
+                    </div>
+                </div>
+                <div class="profile">
+                    <div class="avatar">A</div>
+                    <div>
+                        <strong>ASPIRE User</strong>
+                        <p>Local workspace</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main content -->
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <p class="eyebrow">PRIVACY-AWARE AI PLATFORM</p>
+                    <h1 id="page-title">Overview</h1>
+                </div>
+                <div class="topbar-actions">
+                    <span class="environment-tag">
+                        <span class="status-dot"></span> LOCAL ENVIRONMENT
+                    </span>
+                    <button class="icon-button" id="refresh-status"
+                            aria-label="Check backend connection again"
+                            title="Refresh connection">↻</button>
+                </div>
+            </header>
+
+            <!-- Overview view -->
+            <section class="page-view" id="view-overview">
+                <div class="welcome-banner">
+                    <div>
+                        <span class="pill">YOUR PRIVATE AI WORKSPACE</span>
+                        <h2>Intelligence without<br>unnecessary exposure.</h2>
+                        <p>
+                            Explore document intelligence through query-aware
+                            privacy controls and secure retrieval.
+                        </p>
+                        <button class="primary-button" data-go="assistant">
+                            Open AI Assistant <span>→</span>
+                        </button>
+                    </div>
+                    <div class="hero-art" aria-hidden="true">
+                        <div class="orbit orbit-one"></div>
+                        <div class="orbit orbit-two"></div>
+                        <div class="shield">⬡</div>
+                        <span class="orbit-label label-one">AI</span>
+                        <span class="orbit-label label-two">PRIVACY</span>
+                        <span class="orbit-label label-three">RAG</span>
+                    </div>
+                </div>
+
+                <div class="section-heading">
+                    <div>
+                        <h2>System overview</h2>
+                        <p>Your platform status at a glance.</p>
+                    </div>
+                    <span class="muted-label">LIVE STATUS</span>
+                </div>
+
+                <div class="stats-grid">
+                    <article class="stat-card">
+                        <div class="stat-top">
+                            <span>Backend API</span>
+                            <span class="stat-icon blue">⌘</span>
+                        </div>
+                        <h3 id="backend-stat">Checking...</h3>
+                        <p id="backend-detail">Connecting to local API</p>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-top">
+                            <span>Documents uploaded</span>
+                            <span class="stat-icon purple">▤</span>
+                        </div>
+                        <h3 id="document-count">0</h3>
+                        <p>Current browser session</p>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-top">
+                            <span>Privacy checks</span>
+                            <span class="stat-icon green">⬡</span>
+                        </div>
+                        <h3 id="privacy-count">0</h3>
+                        <p>Recorded in this session</p>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-top">
+                            <span>AI requests</span>
+                            <span class="stat-icon orange">✳</span>
+                        </div>
+                        <h3 id="query-count">0</h3>
+                        <p>Submitted this session</p>
+                    </article>
+                </div>
+
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h2>Privacy workflow</h2>
+                                <p>The six stages of ASPIRE-RAG.</p>
+                            </div>
+                            <button class="text-button" data-go="workflow">
+                                View workflow →
+                            </button>
+                        </div>
+                        <div class="mini-workflow">
+                            <div class="workflow-step">
+                                <span class="step-number">01</span>
+                                <div><strong>Query analysis</strong><p>Understand the request</p></div>
+                            </div>
+                            <div class="workflow-step">
+                                <span class="step-number">02</span>
+                                <div><strong>Privacy risk</strong><p>Classify data sensitivity</p></div>
+                            </div>
+                            <div class="workflow-step">
+                                <span class="step-number">03</span>
+                                <div><strong>Secret splitting</strong><p>Protect sensitive data</p></div>
+                            </div>
+                            <div class="workflow-step">
+                                <span class="step-number">04</span>
+                                <div><strong>Secure retrieval</strong><p>Find relevant passages</p></div>
+                            </div>
+                            <div class="workflow-step">
+                                <span class="step-number">05</span>
+                                <div><strong>AI generation</strong><p>Generate a grounded answer</p></div>
+                            </div>
+                            <div class="workflow-step">
+                                <span class="step-number">06</span>
+                                <div><strong>Privacy verification</strong><p>Check before release</p></div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="panel quick-panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h2>Quick actions</h2>
+                                <p>Start working with your data.</p>
+                            </div>
+                        </div>
+                        <button class="action-card" data-go="documents">
+                            <span class="action-icon purple">＋</span>
+                            <span><strong>Add a document</strong><small>Prepare a knowledge source</small></span>
+                            <span class="action-arrow">→</span>
+                        </button>
+                        <button class="action-card" data-go="assistant">
+                            <span class="action-icon blue">✳</span>
+                            <span><strong>Ask a question</strong><small>Explore your knowledge base</small></span>
+                            <span class="action-arrow">→</span>
+                        </button>
+                        <button class="action-card" data-go="security">
+                            <span class="action-icon green">⬡</span>
+                            <span><strong>Security center</strong><small>Review protection status</small></span>
+                            <span class="action-arrow">→</span>
+                        </button>
+                        <div class="notice">
+                            <strong>Prototype status</strong>
+                            <p>Dashboard metrics are session-based. Security features must be verified by the backend before they are considered active.</p>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <!-- AI Assistant view -->
+            <section class="page-view hidden" id="view-assistant">
+                <div class="section-heading">
+                    <div>
+                        <h2>AI Assistant</h2>
+                        <p>Ask questions about your uploaded knowledge sources.</p>
+                    </div>
+                </div>
+
+                <div class="panel assistant-panel">
+                    <div class="assistant-intro">
+                        <div class="assistant-symbol">✳</div>
+                        <h2>Your knowledge, thoughtfully protected.</h2>
+                        <p>Submit a question to begin. Full document retrieval and AI answers will be enabled as we implement the backend pipeline.</p>
+                    </div>
+                    <div class="chat-messages" id="chat-messages" aria-live="polite">
+                        <div class="message assistant-message">
+                            <div class="message-avatar">A</div>
+                            <div class="message-body">
+                                <strong>ASPIRE Assistant</strong>
+                                <p>Welcome! Start by adding a document in the Documents section. You can also test the backend connection from the Overview page.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <form id="chat-form" class="chat-form">
+                        <label class="sr-only" for="question-input">Your question</label>
+                        <textarea id="question-input" rows="2" maxlength="2000"
+                                  placeholder="Ask a question about your documents..."
+                                  required></textarea>
+                        <div class="chat-form-footer">
+                            <span>Do not enter real confidential information in this prototype.</span>
+                            <button class="primary-button" type="submit">
+                                Send question ↑
+                            </button>
+                        </div>
+                    </form>
+                    <p class="form-message" id="chat-status" role="status"></p>
+                </div>
+            </section>
+
+            <!-- Documents view -->
+            <section class="page-view hidden" id="view-documents">
+                <div class="section-heading">
+                    <div>
+                        <h2>Document library</h2>
+                        <p>Manage the files you want to use as knowledge sources.</p>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <form id="upload-form">
+                        <label class="upload-zone" for="document-input">
+                            <span class="upload-symbol">↑</span>
+                            <strong>Choose a PDF or TXT file</strong>
+                            <span>Maximum 5 MB per file in this prototype</span>
+                            <span class="primary-button">Browse files</span>
+                        </label>
+                        <input id="document-input" type="file"
+                               accept=".pdf,.txt,application/pdf,text/plain"
+                               hidden>
+                        <p class="form-message" id="upload-status" role="status"></p>
+                    </form>
+
+                    <div class="section-heading library-heading">
+                        <div>
+                            <h2>Selected documents</h2>
+                            <p>Files selected during this browser session.</p>
+                        </div>
+                        <span class="muted-label" id="library-count">0 FILES</span>
+                    </div>
+                    <div id="document-list" class="document-list">
+                        <div class="empty-state">
+                            <span>▤</span>
+                            <strong>No documents selected</strong>
+                            <p>Choose a sample PDF or TXT file to begin.</p>
+                        </div>
+                    </div>
+                    <p class="helper-text">
+                        Selecting a file here does not upload or securely store it on the server yet.
+                        Server-side upload and document processing will be implemented next.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Workflow view -->
+            <section class="page-view hidden" id="view-workflow">
+                <div class="section-heading">
+                    <div>
+                        <h2>Privacy workflow</h2>
+                        <p>Explore the intended question-processing pipeline.</p>
+                    </div>
+                    <span class="pill">DESIGN VIEW</span>
+                </div>
+                <div class="panel full-workflow" id="full-workflow">
+                    <article class="pipeline-card">
+                        <span class="pipeline-number">01</span>
+                        <span class="pipeline-icon blue">✳</span>
+                        <h3>Query Analysis Agent</h3>
+                        <p>Identify the user's intent and the minimum information needed.</p>
+                        <span class="stage-status">Design stage</span>
+                    </article>
+                    <div class="pipeline-arrow">↓</div>
+                    <article class="pipeline-card">
+                        <span class="pipeline-number">02</span>
+                        <span class="pipeline-icon purple">⬡</span>
+                        <h3>Privacy Risk Agent</h3>
+                        <p>Assess the sensitivity of retrieved data under trusted policies.</p>
+                        <div class="risk-tags">
+                            <span class="risk-public">Public</span>
+                            <span class="risk-sensitive">Sensitive</span>
+                            <span class="risk-critical">Critical</span>
+                        </div>
+                    </article>
+                    <div class="pipeline-arrow">↓</div>
+                    <article class="pipeline-card">
+                        <span class="pipeline-number">03</span>
+                        <span class="pipeline-icon orange">⌘</span>
+                        <h3>Secret Splitting & Encryption</h3>
+                        <p>Apply the configured protection policy to eligible sensitive data.</p>
+                        <span class="stage-status">Cryptographic implementation pending</span>
+                    </article>
+                    <div class="pipeline-arrow">↓</div>
+                    <article class="pipeline-card">
+                        <span class="pipeline-number">04</span>
+                        <span class="pipeline-icon blue">▤</span>
+                        <h3>Secure Retrieval</h3>
+                        <p>Retrieve relevant passages and enforce access controls.</p>
+                        <span class="stage-status">Retrieval implementation pending</span>
+                    </article>
+                    <div class="pipeline-arrow">↓</div>
+                    <article class="pipeline-card">
+                        <span class="pipeline-number">05</span>
+                        <span class="pipeline-icon purple">✧</span>
+                        <h3>Controlled AI Generation</h3>
+                        <p>Send only authorized, minimized context to the selected model.</p>
+                        <span class="stage-status">AI integration pending</span>
+                    </article>
+                    <div class="pipeline-arrow">↓</div>
+                    <article class="pipeline-card">
+                        <span class="pipeline-number">06</span>
+                        <span class="pipeline-icon green">✓</span>
+                        <h3>Privacy Verifier</h3>
+                        <p>Check the response and block or redact unauthorized disclosures.</p>
+                        <span class="stage-status">Verification implementation pending</span>
+                    </article>
+                </div>
+            </section>
+
+            <!-- Security view -->
+            <section class="page-view hidden" id="view-security">
+                <div class="section-heading">
+                    <div>
+                        <h2>Security center</h2>
+                        <p>Monitor implementation and verification status.</p>
+                    </div>
+                </div>
+                <div class="security-grid">
+                    <article class="panel security-card">
+                        <span class="security-icon blue">⌘</span>
+                        <h3>Backend connectivity</h3>
+                        <p>Checks whether the local API responds.</p>
+                        <strong id="security-backend">Checking...</strong>
+                    </article>
+                    <article class="panel security-card">
+                        <span class="security-icon purple">⌑</span>
+                        <h3>Data protection</h3>
+                        <p>Encryption and key-management integration.</p>
+                        <strong class="pending-text">Not implemented</strong>
+                    </article>
+                    <article class="panel security-card">
+                        <span class="security-icon orange">⬡</span>
+                        <h3>Access control</h3>
+                        <p>Authorization before sensitive-data access.</p>
+                        <strong class="pending-text">Not implemented</strong>
+                    </article>
+                    <article class="panel security-card">
+                        <span class="security-icon green">✓</span>
+                        <h3>Privacy verification</h3>
+                        <p>Outbound answer checks and policy enforcement.</p>
+                        <strong class="pending-text">Not implemented</strong>
+                    </article>
+                </div>
+                <div class="panel notice-panel">
+                    <h3>Security transparency</h3>
+                    <p>A working health endpoint confirms API availability only. It does not prove that encryption, secret sharing, authorization, or privacy verification is active.</p>
+                </div>
+            </section>
+
+            <footer class="footer">
+                <span>ASPIRE-RAG <span class="footer-muted">· Privacy-aware AI research prototype</span></span>
+                <span id="footer-connection">Checking API...</span>
+            </footer>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
