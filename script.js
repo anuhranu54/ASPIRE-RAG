@@ -4,10 +4,11 @@
 // ASPIRE-RAG FRONTEND CONFIGURATION
 // ============================================
 
-const API_BASE_URL =
-    window.location.protocol.startsWith("http") && window.location.port === "8000"
-        ? ""
-        : "http://127.0.0.1:8000";
+const IS_LOCAL_DEV_STATIC =
+    window.location.protocol === "file:" ||
+    ["5500", "5501", "5173", "3000"].includes(window.location.port);
+
+const API_BASE_URL = IS_LOCAL_DEV_STATIC ? "http://127.0.0.1:8000" : "";
 
 // ============================================
 // ELEMENT REFERENCES
