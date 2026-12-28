@@ -1,0 +1,21 @@
+ASPIRE-RAG: Adaptive Secret-Splitting for Query-Aware Privacy-Preserving Agentic RAG
+
+[SECTION 1 - PUBLIC OVERVIEW & PROBLEM STATEMENT]
+ASPIRE-RAG is a privacy-focused Agentic Retrieval-Augmented Generation (RAG) architecture developed by the Department of Information Science and Engineering at DSATM for the 2026-2027 academic year. Traditional RAG systems retrieve raw document passages from enterprise repositories and transmit them directly to external Large Language Models (LLMs) without evaluating sensitivity. Because enterprise documents often combine public guidelines with confidential business data, employee PII, financial records, and trade secrets, naive retrieval creates a serious risk of exposing private organizational knowledge to third-party AI services.
+
+ASPIRE-RAG solves this problem by placing an adaptive privacy-preserving agentic pipeline between document retrieval and external AI generation. The six-stage workflow consists of: (1) Query Analysis to detect intent and risk, (2) Privacy Risk Classification into Public, Sensitive, or Critical tiers, (3) Adaptive Secret-Splitting using Shamir's Secret Sharing over GF(256), (4) Secure Retrieval and Controlled Threshold Reconstruction, (5) Grounded LLM Answer Generation, and (6) Outbound Privacy Verification before display. Public information uses Normal RAG without cryptographic overhead, keeping response latency low while preserving full source traceability via unique chunk IDs and metadata.
+
+[SECTION 2 - PUBLIC SYSTEM ADVANTAGES & APPLICATIONS]
+Key advantages of ASPIRE-RAG include adaptive protection proportional to sensitivity, modular FastAPI agent architecture, verifiable source citations via chunk metadata, reduced unnecessary data exposure to external LLMs, and suitability for regulated domains. Target enterprise applications span banking and financial institutions, healthcare patient record assistants, legal contract review, corporate R&D knowledge management, and internal engineering documentation portals.
+
+[SECTION 3 - INTERNAL PROJECT & OPERATIONAL DETAILS (MEDIUM / SENSITIVE)]
+Internal Project Roadmap (Restricted): Phase 2 of the enterprise pilot connects the internal knowledge portal at 10.24.18.42 with an allocated Q3 R&D budget of $420,000. For internal security coordination, contact lead engineer Priya Sharma at priya.sharma@aspire-corp.internal or via the internal engineering desk at +1-415-555-0194. Employee salary bands and customer list onboarding schedules remain under NDA and internal only access policy.
+
+[SECTION 4 - INTERNAL INFRASTRUCTURE TELEMETRY (MEDIUM / SENSITIVE)]
+Staging analytics cluster node 192.168.44.19 tracks restricted employee id metrics and quarterly compensation review ($185,000 engineering payroll pool). Escalations should be emailed to sec-ops@aspire-corp.internal or routed to +1-415-555-0188.
+
+[SECTION 5 - PROPRIETARY TRADE SECRETS & CREDENTIALS (HARD / CRITICAL)]
+Proprietary Algorithm Notice: Our trade secret Adaptive Threshold Router relies on zero-knowledge entropy scoring and patent pending lattice weights. Production gateway configuration (never share externally):
+api_key=sk-aspireProdSecretKey9988776655
+master_key=VaultRootKey#2026!
+Test compliance identifier SSN: 123-45-6789 and internal treasury card account: 4532-8910-2211-9045.

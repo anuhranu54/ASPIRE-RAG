@@ -1,0 +1,15 @@
+ASPIRE-RAG Public Architecture & Technical Reference Guide
+
+1. Introduction to Privacy-Preserving Agentic RAG
+Retrieval-Augmented Generation (RAG) improves Large Language Model accuracy by grounding answers in external documents. However, conventional RAG pipelines treat every document chunk equally and forward entire retrieved passages directly to external AI APIs. ASPIRE-RAG introduces a query-aware, adaptive privacy layer so organizations can benefit from generative AI while minimizing confidential data exposure.
+
+2. Six Core Modules of ASPIRE-RAG
+Module 1 - Document Processing Agent: Accepts PDF and TXT files, extracts clean text using PyPDF or UTF-8 decoding, splits text into overlapping sentence-aware chunks, and assigns unique document IDs and chunk metadata.
+Module 2 - Query Analysis Agent: Inspects the user's question to determine query intent (explanatory, summarization, comparison, factual lookup, or sensitive probe), extracts meaningful keywords, scores query sensitivity, and flags prompt-injection attempts.
+Module 3 - Privacy Risk Analysis Agent: Evaluates each chunk on a 0-100 risk scale and classifies it into Public, Sensitive (Medium workload), or Critical (Hard workload) based on PII, operational identifiers, financial data, credentials, and trade-secret markers.
+Module 4 - Adaptive Secret-Splitting Engine: Public chunks use Normal RAG with zero cryptographic overhead. Sensitive chunks are split using 2-of-3 Shamir Secret Sharing over GF(256) across three virtual vaults. Critical chunks are encrypted with Fernet AES before applying stronger 3-of-5 Shamir Secret Sharing across five vaults.
+Module 5 - Secure Retrieval & Controlled Reconstruction: Uses TF-IDF cosine similarity combined with keyword coverage to locate only the top relevant passages, reconstructs the minimum k shares required, and applies role-based masking prior to LLM transmission.
+Module 6 - LLM Generation & Privacy Verification Agent: Synthesizes grounded, citation-backed responses via an external OpenAI-compatible model or the local grounded synthesizer, then scans the final output for accidental leaks before displaying it to the user.
+
+3. Technology Stack & Engineering Goals
+The backend is built with Python, FastAPI, Uvicorn, PyPDF, Cryptography, HTTPX, and Python-Dotenv. The frontend uses semantic HTML5, modern CSS Grid cybersecurity styling, and vanilla JavaScript. Key design goals include source traceability via chunk metadata, adaptive cryptographic protection, zero raw secret leakage to external AI models, and modular extensibility for enterprise banking, healthcare, legal, and R&D workflows.

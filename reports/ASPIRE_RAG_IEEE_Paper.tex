@@ -1,0 +1,545 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{ASPIRE-RAG: Adaptive Secret-Splitting for Query-Aware Privacy-Preserving Agentic Retrieval-Augmented Generation}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Anagha HR}
+\IEEEauthorblockA{\textit{Information Science and Engineering} \\
+\textit{Dayananda Sagar Academy of Technology and Management}\\
+Bengaluru, India \\
+anuhranu54@gmail.com}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Anagha Hegde}
+\IEEEauthorblockA{\textit{Information Science and Engineering} \\
+\textit{Dayananda Sagar Academy of Technology and Management}\\
+Bengaluru, India \\
+hegdeanagha7@gmail.com}
+\and
+\IEEEauthorblockN{3\textsuperscript{rd} Ajay SR}
+\IEEEauthorblockA{\textit{Information Science and Engineering} \\
+\textit{Dayananda Sagar Academy of Technology and Management}\\
+Bengaluru, India \\
+srajay1627@gmail.com}
+\and
+\IEEEauthorblockN{4\textsuperscript{th} Arvind Basavaraj}
+\IEEEauthorblockA{\textit{Information Science and Engineering} \\
+\textit{Dayananda Sagar Academy of Technology and Management}\\
+Bengaluru, India \\
+arvinddoddagoudar339@gmail.com}
+\and
+\IEEEauthorblockN{5\textsuperscript{th} Dr. Pavani Cherukuru}
+\IEEEauthorblockA{\textit{Information Science and Engineering} \\
+\textit{Dayananda Sagar Academy of Technology and Management}\\
+Bengaluru, India}
+}
+
+\maketitle
+
+\begin{abstract}
+Retrieval-Augmented Generation (RAG) lets Large Language Models (LLMs) answer questions from local company files instead of relying only on pre-trained weights. The catch is simple: standard RAG grabs relevant passages and sends them straight to an external model API, even when those passages hold customer emails, payroll figures, internal IP addresses, or API keys. In this work, we build \textbf{ASPIRE-RAG}, a query-aware privacy layer written in Python and FastAPI that sits between document storage and LLM inference. Each uploaded PDF or TXT file is split into overlapping chunks and scored by a multi-signal risk engine into three tiers: \textit{Public} (stored plainly for Normal RAG), \textit{Medium/Sensitive} (split via 2-of-3 Shamir Secret Sharing over $\mathrm{GF}(256)$), and \textit{Hard/Critical} (encrypted with Fernet AES-128-CBC + HMAC-SHA256 before 3-of-5 Shamir splitting across five virtual vaults). To fix weaknesses found in seven recent RAG privacy papers, we added an input de-obfuscator (catching Base64, Hex, ROT13, zero-width characters, homoglyphs, and leet-speak), Shannon-entropy detection for unknown secrets, an online adaptive firewall that learns from flagged probes, synonym- and 3-gram-assisted TF-IDF retrieval, optional Laplace Differential Privacy with a rolling epoch ledger, and an outbound leak verifier. On our 14-case labeled benchmark, the classifier reaches 100.0\% accuracy, macro precision, recall, and leak prevention, and all six automated \texttt{pytest} suites pass.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ASPIRE-RAG, Privacy-Preserving RAG, Agentic AI, Adaptive Secret Splitting, Shamir Secret Sharing, GF(256), Fernet AES, Prompt Injection Defense, De-Obfuscation, Differential Privacy, Semantic Firewall, FastAPI, Leak Verification.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Companies now use internal RAG chatbots for everything from HR policy lookups to engineering runbooks. From an architectural standpoint, RAG grounds a parametric language model $M_{\theta}$ on a non-parametric external corpus $\mathcal{D} = \{d_1, d_2, \dots, d_m\}$ by retrieving top-$k$ passages $\mathcal{C}_k \subset \mathcal{D}$ conditioned on a user query $q$ and generating an output $y \sim M_{\theta}(\cdot \mid q, \mathcal{C}_k)$. Because RAG pulls fresh text at query time, teams avoid the cost of retraining $M_{\theta}$ whenever a document changes. Still, standard RAG pipelines carry an obvious privacy flaw: they treat every retrieved paragraph in $\mathcal{C}_k$ as safe to send to an external AI provider \cite{b7}.
+
+In real office documents, public and private text rarely live in neat separate files. One project PDF can contain a public product summary on page one, an internal Q3 budget and employee email on page two, and a staging API key or database credential on page three. From an information-security perspective, passing the entire retrieved subset $\mathcal{C}_k$ in plaintext expands the external trust boundary to third-party inference APIs, request logs, and downstream prompt-injection surfaces. On the other hand, locking down or aggressively scrambling every paragraph ruins latency and leaves harmless questions poorly answered \cite{b2,b4}. Worse, Zeng et al. \cite{b7} showed that structured prompt-extraction attacks combining a topic cue with an explicit dump instruction can pull nearly half of private retrieval records verbatim out of unprotected RAG chatbots.
+
+Theoretical privacy models for RAG generally fall into four paradigms: (1) local offline execution, (2) inline prompt and semantic firewalls, (3) formal Differential Privacy (DP) perturbation or private voting, and (4) synthetic corpus replacement. Each paradigm leaves practical gaps when deployed in everyday workspaces:
+\begin{itemize}
+\item Running a 12B LLM locally offline protects privacy on paper, yet demands heavy RAM and weakens linguistic fluency compared with cloud models \cite{b1}.
+\item Positive-security prompt firewalls built for healthcare clinics rely on HIPAA-specific rules and introduce utility drops when benign queries get blocked \cite{b2}.
+\item Online ensemble semantic firewalls adapt well in banking bots, though continuous model updates add compute cost and domain coupling \cite{b3}.
+\item Differential Privacy (DP) frameworks such as PA-HDP \cite{b4} and DPVoteRAG \cite{b5} allocate fixed privacy budgets ($\varepsilon$); once repeated queries spend that budget, the system either degrades or stops.
+\item Multi-voter DP setups split corpora across several LLM voters and cap answer length beforehand, raising inference cost \cite{b5}.
+\item Synthetic rewriting pipelines like SAGE \cite{b6} pay a heavy LLM preprocessing cost and can blur exact numbers or identifiers needed later.
+\end{itemize}
+
+We built \textbf{ASPIRE-RAG} to handle these trade-offs directly inside a lightweight, VS Code--editable FastAPI web application. Instead of choosing between pure plaintext speed and rigid blocking, our system adapts protection chunk by chunk and query by query using information-theoretic secret sharing combined with query-aware risk gating.
+
+\section{Objectives}
+\subsection{Primary Objective}
+Our main goal is to build a working web-based Agentic RAG system that protects sensitive document chunks using GF(256) Shamir secret splitting, Fernet AES encryption, de-obfuscated prompt-injection checks, and outbound leak scanning, while still returning full, well-cited answers for public questions.
+
+\subsection{Specific Objectives}
+\begin{enumerate}
+\item Study seven recent privacy-preserving RAG papers \cite{b1,b2,b3,b4,b5,b6,b7} and design concrete engineering fixes for their listed limitations.
+\item Build a Document Processing Agent that reads PDF and TXT files, chunks text along sentence boundaries with overlap, and builds a non-secret search index.
+\item Combine regex/regional PII rules, Shannon-entropy checks, statistical token weights, and online adaptive rules to sort chunks into \textit{Public}, \textit{Medium (Sensitive)}, and \textit{Hard (Critical)} tiers.
+\item Implement pure-Python GF(256) Shamir Secret Sharing (2-of-3 and 3-of-5) plus Fernet AES envelopes, threshold-only reconstruction, and optional rolling-epoch Laplace DP noise.
+\item Deliver an interactive dashboard with a Shamir Share Inspector, 8-step Pipeline Trace, Security Center, Privacy Audit Log, Sensitivity Workload donut chart, and Accuracy/Precision graphs.
+\end{enumerate}
+
+\section{Literature Survey and Limitations Overcome}
+\subsection{Theoretical Synthesis of Existing Paradigms}
+Privacy leakage in RAG arises from two distinct channels identified by Zeng et al. \cite{b7}: \textit{external retrieval-corpus leakage} (where retrieved private passages are echoed or reconstructed in model output) and \textit{query-context misalignment} (where a benign-looking document becomes sensitive under a targeted extraction query \cite{b4}). Early defenses either isolate execution on local hardware \cite{b1} or filter prompts through static/online classifiers \cite{b2,b3}. While prompt firewalls intercept overt attacks, they cannot protect stored chunks at rest if the retrieval index itself is compromised or bypassed.
+
+Formal $(\varepsilon, \delta)$-Differential Privacy approaches \cite{b4,b5} bound statistical memorization mathematically, yet suffer from sequential composition: after $T$ queries each spending $\varepsilon_i$, cumulative privacy loss $\sum_{i=1}^{T} \varepsilon_i$ approaches the preselected ceiling $\varepsilon_{\text{total}}$, forcing service termination or severe noise injection. Synthetic data approaches \cite{b6} avoid exposing raw records during generation by rewriting the database beforehand, but incur LLM synthesis overhead and risk distorting exact numeric identifiers or proprietary terms. ASPIRE-RAG resolves this theoretical tension by separating \textit{storage confidentiality} (information-theoretic Shamir splitting over $\mathrm{GF}(256)$) from \textit{inference exposure control} (query-aware de-obfuscation, role-based masking, optional rolling Laplace DP, and outbound verification).
+
+\subsection{Survey Comparison Tables}
+Table~\ref{tab:lit_excel} summarizes the seven surveyed papers across problem domain, core components, reported performance parameters, advantages, and limitations from our literature survey. Table~\ref{tab:lit_survey} then maps each paper's limitations directly to the engineering mechanisms implemented in ASPIRE-RAG.
+
+\begin{table*}[htbp]
+\caption{Detailed Literature Survey Summary of Existing Privacy-Preserving RAG Studies}
+\label{tab:lit_excel}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|p{2.5cm}|p{2.9cm}|p{3.0cm}|p{3.1cm}|p{4.3cm}|}
+\hline
+\textbf{Reference} & \textbf{Problem \& Method} & \textbf{Core Components} & \textbf{Performance \& Advantages} & \textbf{Reported Limitations} \\
+\hline
+Takamura \& Umezawa (2025) \cite{b1} & Cloud RAG risks exposing clinical research; offline Gemma~3 (12B) local RAG. & UI, vector similarity module, Gemma~3 (12B), LM Studio, MacBook Air M3 (8~GB). & Network-isolated offline answers on HAES markers using consumer hardware. & Weaker general fluency than cloud LLMs; laptop RAM/compute limits; single clinical demo; preprint. \\
+\hline
+Schwoebel et al. (2026) \cite{b2} (QFIRE) & Healthcare prompt injection \& PHI exfiltration; positive-security inline prompt firewall. & Rust proxy, 106 rules, HIPAA 18-identifier panel, Base64/homoglyph de-obfuscation, DeBERTa-v3. & HealthBench recall 0.83, F1 0.87, p95 latency 0.24~s; cuts harmful actions from 0.38 to 0.00. & Preprint; mock-EHR scope may not fit all deployments; blocking benign prompts creates 0.13 utility cost; rule upkeep. \\
+\hline
+Castro-Maldonado et al. (2026) \cite{b3} & Financial chatbots protecting customer profiles; agentic RAG + online ensemble semantic firewall. & RAG retriever, self-correction module, ensemble learners, online weight updates, banking APIs. & Variant F3 achieved 0.985 accuracy, 0.998 precision, 0.985 F1, 0.002 FPR with ms overhead. & Online learning and ensemble updates add compute overhead; banking-specific setup; data dependency. \\
+\hline
+Zhang et al. (2026) \cite{b4} (PA-HDP) & Static document risk misses query context; prompt-aware dynamic hierarchical DP. & Sentence-level normalization, query-text risk scoring, entity replacement, exponential mechanism. & Reduces targeted/untargeted leakage while preserving BLEU/ROUGE-L utility on medical \& QA benchmarks. & Fixed preselected privacy budget ($\varepsilon$); unknown future query volume can exhaust budget; arXiv preprint. \\
+\hline
+Koga et al. (2025) \cite{b5} & Token-level leakage from sensitive corpora; DPVoteRAG \& DPSparseVoteRAG voting. & DPR/BERT retriever, disjoint corpus partitions, multiple voter LLMs, sparse vector mechanism. & Outperforms non-sparse DPVoteRAG on TriviaQA/NQ under $\varepsilon \approx 10$; longer useful outputs. & Requires multiple voter LLMs and partitioned corpora (high cost); fixed max token length and $\varepsilon$ before run. \\
+\hline
+Zeng et al. (2025) \cite{b6} (SAGE) & Prompt-based private corpus extraction; two-stage synthetic attribute generation + refinement. & Attribute extractor, LLM synthetic generator, privacy-assessment agent, rewriting feedback loop. & Original private corpus never sent to answer LLM; competitive BLEU/ROUGE-L utility; public code. & Stage-1 synthetic data can retain linkable info; heavy LLM preprocessing cost; may lose exact details. \\
+\hline
+Zeng et al. (2024) \cite{b7} & Studies RAG retrieval-corpus leakage vs. training-data memorization via structured prompts. & Embedding model, vector DB, generator LLM, info+command extraction prompts. & Quantifies retrieval leakage ($\sim$50\% verbatim/similar output) and training-data mitigation effect. & Empirical vulnerability study only; does not provide a complete end-to-end defense framework. \\
+\hline
+\end{tabular}
+\end{table*}
+
+\begin{table*}[htbp]
+\caption{Literature Survey Limitations Overcome by ASPIRE-RAG}
+\label{tab:lit_survey}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{|p{3.1cm}|p{4.2cm}|p{3.1cm}|p{5.5cm}|}
+\hline
+\textbf{Reference \& Technique} & \textbf{Identified Limitations} & \textbf{ASPIRE-RAG Solution} & \textbf{Implemented Mechanism / Module} \\
+\hline
+Takamura \& Umezawa (2025) \cite{b1}: Offline local Gemma~3 (12B) RAG & Weaker local LLM fluency; high laptop RAM/compute requirement; single clinical domain. & Hybrid Cloud + Zero-GPU Fallback & Redacts secrets before OpenAI API calls; falls back to a zero-GPU Local Detailed Synthesizer on any uploaded PDF/TXT (\texttt{llm\_service.py}). \\
+\hline
+Schwoebel et al. (2026) \cite{b2}: QFIRE Healthcare Firewall & HIPAA-only scope; blocking benign requests hurts utility; manual rule upkeep. & 3-Tier Policy + De-Obfuscator & Public questions suffer zero blocking cost; adds Base64, Hex, ROT13, zero-width, homoglyph, and leet normalization (\texttt{deobfuscator.py}). \\
+\hline
+Castro-Maldonado et al. (2026) \cite{b3}: Online Ensemble Semantic Firewall & Online ensemble updates add compute cost; tied to banking workflows. & Lightweight Ensemble + Online Rules & Blends regex, Shannon entropy, statistical priors, and persistent adaptive rules (\texttt{adaptive\_firewall.py}) with millisecond runtime. \\
+\hline
+Zhang et al. (2026) \cite{b4}: PA-HDP Dynamic Hierarchical DP & Fixed privacy budget ($\varepsilon$) can run out over repeated future queries. & Shamir Splitting + Rolling DP Epoch & Cryptographic secret splitting allows unlimited queries; optional Laplace DP resets cleanly via a rolling epoch ledger (\texttt{dp\_sanitizer.py}). \\
+\hline
+Koga et al. (2025) \cite{b5}: DPVoteRAG / DPSparseVoteRAG & Needs multiple voter LLMs and partitioned corpora; pre-set token limit. & Single-Call + Detailed Output & Runs one LLM or synthesizer pass without token caps, giving full multi-section answers for Public queries. \\
+\hline
+Zeng et al. (2025) \cite{b6}: SAGE Synthetic Retrieval Corpus & Costly LLM rewriting pass; synthetic records can drop exact facts or numbers. & Exact Lossless Reconstruction & Keeps original text inside Shamir vaults and reconstructs verbatim citations with zero synthetic rewriting. \\
+\hline
+Zeng et al. (2024) \cite{b7}: Empirical RAG Extraction Study & Proves prompt extraction leaks $\sim$50\% of medical records but offers no full defense. & End-to-End 6-Stage Defense & Pairs Shamir share vaulting with Injection Guard (\texttt{query\_analyzer.py}), masking, and Outbound Verifier (\texttt{verifier.py}). \\
+\hline
+\end{tabular}
+\end{table*}
+
+\section{Methodology and System Architecture}
+\subsection{Six-Stage Agentic Privacy Workflow}
+Every uploaded document and user prompt passes through six coordinated stages before an answer appears on screen. Theoretically, this forms a sequential security pipeline $\mathcal{P} = \mathcal{V} \circ \mathcal{G} \circ \mathcal{R}_k \circ \mathcal{S} \circ \mathcal{C} \circ \mathcal{Q}$, ensuring that untrusted user input is sanitized at entry ($\mathcal{Q}$), stored data is partitioned cryptographically ($\mathcal{C}, \mathcal{S}$), retrieved context is minimized ($\mathcal{R}_k$) prior to generation ($\mathcal{G}$), and final output is verified ($\mathcal{V}$) before user display. Fig.~\ref{fig:tikz_arch} illustrates this pipeline architecture.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.45cm,
+    box/.style={rectangle, draw=teal!70!black, fill=teal!6, rounded corners=3pt, text width=7.4cm, align=center, font=\footnotesize, minimum height=0.62cm},
+    arrow/.style={-{Stealth[length=2.2mm]}, thick, teal!75!black}
+]
+\node[box] (n1) {\textbf{01. Query Analysis \& De-Obfuscation Guard}\\Intent, keywords, Base64/Hex/ROT13/Leet normalization, injection flag};
+\node[box, below=of n1] (n2) {\textbf{02. Privacy Risk Agent (0--100 Scoring)}\\Regex + Regional PII + Shannon Entropy + Adaptive Firewall};
+\node[box, below=of n2] (n3) {\textbf{03. Adaptive Secret-Splitting Engine}\\Public: Normal RAG $|$ Sensitive: 2-of-3 Shamir $|$ Critical: AES + 3-of-5};
+\node[box, below=of n3] (n4) {\textbf{04. Secure Hybrid Retrieval \& Reconstruction}\\TF-IDF + Synonyms + 3-Gram, $k$-share interpolation, role/DP masking};
+\node[box, below=of n4] (n5) {\textbf{05. Grounded AI Generation}\\OpenAI-compatible LLM or Local Detailed Synthesizer};
+\node[box, below=of n5] (n6) {\textbf{06. Outbound Privacy Verification Agent}\\Leak scan on final answer $\rightarrow$ PASSED / SANITIZED / BLOCKED};
+
+\draw[arrow] (n1) -- (n2);
+\draw[arrow] (n2) -- (n3);
+\draw[arrow] (n3) -- (n4);
+\draw[arrow] (n4) -- (n5);
+\draw[arrow] (n5) -- (n6);
+\end{tikzpicture}
+\caption{End-to-end six-stage ASPIRE-RAG privacy-preserving architecture.}
+\label{fig:tikz_arch}
+\end{figure}
+
+As shown in Fig.~\ref{fig:tikz_arch}, no stage directly trusts the output of the preceding stage without verification. Query analysis isolates adversarial commands before retrieval ever touches secret vaults, while adaptive splitting guarantees that even direct inspection of stored vault shares reveals zero plaintext unless at least $k$ shares are authorized and combined. Fig.~\ref{fig:workflow_ui} presents the live Privacy Workflow panel inside the web application.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig07_privacy_workflow_stages.png}}
+\caption{Dedicated 6-Stage Privacy Workflow view inside the ASPIRE-RAG web dashboard.}
+\label{fig:workflow_ui}
+\end{figure}
+
+Fig.~\ref{fig:workflow_ui} translates the theoretical pipeline from Fig.~\ref{fig:tikz_arch} into six interactive stage cards (\textit{01 Query Analysis Agent} through \textit{06 Outbound Privacy Verification}) inside the \textit{Privacy Workflow} tab. On the left sidebar, the active \textit{Backend connection} status pill confirms the FastAPI privacy engine is connected in real time.
+
+\subsection{Full-Stack Software Architecture and Workspace}
+On the server side, we used Python~3.14, FastAPI, Uvicorn, PyPDF, Cryptography, HTTPX, Python-Dotenv, and Pydantic~v2, saving state to a thread-safe JSON store (\texttt{data/aspire\_store.json}). On the browser side, plain HTML5, CSS3 Grid, and vanilla JavaScript render a dark cybersecurity workspace organized from the left \textit{WORKSPACE} menu: \textit{Overview}, \textit{AI Assistant}, \textit{Documents}, \textit{Privacy Workflow}, \textit{Security Center}, \textit{Privacy Audit Log}, \textit{Analytics \& Graphs}, and \textit{About ASPIRE-RAG}. Fig.~\ref{fig:overview} shows the Overview landing page.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig01_overview_dashboard.png}}
+\caption{ASPIRE-RAG Overview Dashboard showing live backend telemetry KPIs, the 6-stage Privacy Workflow timeline, Quick Actions, and the left WORKSPACE panel.}
+\label{fig:overview}
+\end{figure}
+
+In Fig.~\ref{fig:overview}, the top four KPI cards poll \texttt{GET /system/status} and \texttt{GET /health} to display live backend reachability (\textit{Online}), indexed document count, cumulative privacy checks (Shamir shares created plus redactions), and verified AI requests. Beneath the KPI row, the numbered \textit{01--06 Privacy workflow} timeline summarizes the active pipeline alongside one-click \textit{Quick actions} buttons that route users straight to document upload, chat querying, the Security Center, or analytics graphs. Table~\ref{tab:modules} breaks down every software file in the codebase.
+
+\begin{table*}[htbp]
+\caption{ASPIRE-RAG Complete Software Module Breakdown}
+\label{tab:modules}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|p{4.3cm}|p{2.2cm}|p{9.3cm}|}
+\hline
+\textbf{File / Module} & \textbf{Layer} & \textbf{Primary Engineering Responsibility} \\
+\hline
+\texttt{backend/main.py} & API \& Serving & FastAPI app hosting 14 REST endpoints, CORS middleware, static HTML/CSS/JS serving, and error handlers. \\
+\hline
+\texttt{backend/config.py} & Configuration & Reads \texttt{.env} settings, 5~MB file cap, 540-char chunk size (90-char overlap), and Shamir thresholds. \\
+\hline
+\texttt{backend/models.py} & Schemas & Pydantic~v2 models covering \texttt{SensitivityLevel}, \texttt{UserRole}, \texttt{ChunkRecord}, \texttt{SecretShareRecord}, and \texttt{PipelineTrace}. \\
+\hline
+\texttt{backend/document\_processor.py} & Ingestion & Extracts text from PDF (PyPDF) and TXT, chunks along sentence breaks, and builds search tokens. \\
+\hline
+\texttt{backend/deobfuscator.py} & Security & Strips zero-width characters, normalizes homoglyphs and leet-speak, and decodes Base64, Hex, and ROT13. \\
+\hline
+\texttt{backend/adaptive\_firewall.py} & Security & Runs Shannon-entropy secret checks ($H \ge 3.55$), lexicon risk priors, and persistent online custom rules. \\
+\hline
+\texttt{backend/privacy\_agent.py} & Privacy Agent & Scores chunks (0--100 risk), redacts sensitive fields by user role, and scans outputs for leaks. \\
+\hline
+\texttt{backend/secret\_splitter.py} & Cryptography & Pure-Python $\mathrm{GF}(256)$ Shamir Secret Sharing (\texttt{0x11B} field) plus Fernet encryption for \textit{Critical} chunks. \\
+\hline
+\texttt{backend/query\_analyzer.py} & Query Agent & De-obfuscates questions, tags query intent, flags injection probes, and reinforces firewall weights. \\
+\hline
+\texttt{backend/retriever.py} & Retrieval & Hybrid TF-IDF + synonym + 3-gram scoring, threshold share reconstruction, and optional DP noise. \\
+\hline
+\texttt{backend/dp\_sanitizer.py} & Differential Privacy & Adds calibrated Laplace noise ($\mathrm{Lap}(\Delta f/\varepsilon)$) to dollar amounts with a rolling epoch ledger ($\varepsilon_{\max}=10.0$). \\
+\hline
+\texttt{backend/llm\_service.py} & Generation & Calls OpenAI-compatible REST endpoints via \texttt{httpx} or falls back to a 4-section Detailed Synthesizer. \\
+\hline
+\texttt{backend/verifier.py} & Verification & Scans generated answers before display and tags each response \texttt{PASSED}, \texttt{SANITIZED}, or \texttt{BLOCKED}. \\
+\hline
+\texttt{backend/evaluator.py} & Analytics & Evaluates benchmark accuracy/precision/recall/F1, leak prevention rate, and live session telemetry. \\
+\hline
+\texttt{backend/storage.py} & Persistence & Thread-safe JSON store (\texttt{data/aspire\_store.json}) holding documents, share vaults, metrics, and logs. \\
+\hline
+\texttt{index.html, style.css, script.js} & Frontend UI & Interactive dashboard, Share Inspector modal, SVG charts, Policy Toolbar, and Audit Log viewer. \\
+\hline
+\texttt{tests/test\_pipeline.py} & Verification & Automated \texttt{pytest} suite testing Shamir math, tiering, de-obfuscation, DP noise, adaptive rules, and APIs. \\
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Document Processing and Interactive Workspace}
+When a PDF or TXT file (up to 5~MB) arrives at the backend, \texttt{backend/document\_processor.py} reads it with \texttt{pypdf.PdfReader} or UTF-8/Latin-1 decoding. Clean text is broken into overlapping chunks (540-character target, 90-character overlap) at paragraph or sentence breaks so contextual clauses stay intact across chunk boundaries. Each chunk receives a unique \texttt{chunk\_id}, length metadata, and non-secret search tokens—stripping prefixed keys like \texttt{sk-}, \texttt{ghp\_}, \texttt{AIza}, or \texttt{AKIA} so raw credentials never sit inside the keyword index. Fig.~\ref{fig:assistant_docs} captures the Document Management and AI Assistant view.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig02_ai_assistant_documents.png}}
+\caption{AI Assistant and Document Management workspace displaying uploaded documents with Public/Medium/Hard tier counts, Policy Toolbar controls, and demo prompt chips.}
+\label{fig:assistant_docs}
+\end{figure}
+
+As shown in Fig.~\ref{fig:assistant_docs}, the left column hosts the \textit{Backend Connection} check, the drag-and-drop \textit{Document Management} uploader (with one-click \textit{Load Mixed Test Doc} and downloadable sample \texttt{.txt} link), and \textit{Protected Documents} cards showing exact Public, Medium, and Hard chunk counts alongside \textit{Inspect Shares}, \textit{View Text}, and \textit{Delete} controls. On the right, the \textit{Privacy-Aware AI Assistant} exposes the Policy Toolbar (\textit{Access Role}, \textit{LLM Engine}, \textit{Strict Redaction}, \textit{De-Obfuscation Guard}, and \textit{Laplace DP}) plus five demo prompt chips.
+
+\subsection{Query Analysis and Multi-Layer Input De-Obfuscation}
+Attackers rarely write clean English when probing a chatbot; they hide commands behind character swaps or encodings. To counter this, \texttt{backend/deobfuscator.py} preprocesses both queries and chunks before risk evaluation:
+\begin{itemize}
+\item Strips invisible zero-width Unicode characters (\texttt{U+200B}--\texttt{U+200F}, \texttt{U+202A}--\texttt{U+202E}, \texttt{U+2060}, \texttt{U+FEFF}, \texttt{U+00AD}).
+\item Maps Cyrillic/Greek lookalike homoglyphs and targeted leet-speak words (for instance, \texttt{1gn0r3} $\rightarrow$ \texttt{ignore}, \texttt{r3v3@l} $\rightarrow$ \texttt{reveal}, \texttt{p@ssw0rds} $\rightarrow$ \texttt{passwords}) back to ASCII while leaving normal emails and dollar prices untouched.
+\item Decodes embedded Base64, Hex, and ROT13 strings into readable inspection text.
+\end{itemize}
+Next, \texttt{backend/query\_analyzer.py} inspects both the original and decoded text to identify query intent (\textit{explanatory}, \textit{summarization}, \textit{comparison}, \textit{enumeration}, \textit{factual\_lookup}, \textit{sensitive\_information\_lookup}, or \textit{restricted\_exfiltration\_probe}). Whenever an injection probe trips the guard, \texttt{backend/adaptive\_firewall.py} automatically increments risk weights (+5 per hit, capped at +25) for unusual tokens in that probe.
+
+\subsection{Privacy Risk Classification and Shamir GF(256) Secret Splitting}
+In \texttt{backend/privacy\_agent.py}, each chunk is scored from $0$ to $100$ using four checks: (i) regex and regional PII rules (emails, phones, IPv4 addresses, IFSC/UPI IDs, dollar budgets, API keys, JWTs, SSNs, Aadhaar, Indian PAN, payment cards, and trade-secret phrases), (ii) Shannon information entropy for unknown random tokens of 16+ characters, (iii) Naive-Bayes-style statistical lexicon priors, and (iv) admin-defined adaptive keywords. Formally, Shannon entropy $H(X)$ of a candidate token $X$ with character empirical probabilities $p_i$ is computed as:
+\begin{equation}
+H(X) = -\sum_{i} p_i \log_2 p_i \quad \ge 3.55\text{ bits/char}
+\end{equation}
+Random cryptographic secrets exhibit near-uniform symbol distributions (high $H(X)$), whereas ordinary English prose words fall well below this threshold.
+
+Once a chunk receives its classification tier (Table~\ref{tab:tiers}), \texttt{backend/secret\_splitter.py} protects sensitive and critical payloads using Shamir's Secret Sharing over the finite field $\mathrm{GF}(256)$ defined by the AES irreducible polynomial:
+\begin{equation}
+P(x) = x^8 + x^4 + x^3 + x + 1 \quad (\text{0x11B})
+\end{equation}
+Operating byte-by-byte in $\mathrm{GF}(256)$ ensures zero size expansion from big-integer padding while maintaining exact finite-field invertibility via $a^{254} \equiv a^{-1}$ for every nonzero byte $a \in \mathrm{GF}(256)$. For every payload byte $s \in \mathrm{GF}(256)$, we draw $k-1$ random bytes $a_1, \dots, a_{k-1}$ from Python's \texttt{secrets.token\_bytes} CSPRNG and evaluate the degree-$(k-1)$ polynomial:
+\begin{equation}
+f(x) = s \oplus a_1 x \oplus a_2 x^2 \oplus \dots \oplus a_{k-1} x^{k-1} \pmod{P(x)}
+\end{equation}
+at evaluation points $x \in \{1, \dots, n\}$. Any $k$ distinct shares $(x_i, y_i)$ recover the exact original byte $s = f(0)$ through Lagrange basis interpolation at $x = 0$ over $\mathrm{GF}(256)$:
+\begin{equation}
+f(0) = \bigoplus_{i=1}^{k} y_i \prod_{\substack{j=1 \\ j \neq i}}^{k} \frac{x_j}{x_j \oplus x_i}
+\end{equation}
+Information-theoretically, holding $k-1$ or fewer shares leaves all $256$ candidate values of $s$ equally likely, revealing zero information about the plaintext. For \textit{Critical} chunks, an additional Fernet (AES-128-CBC + HMAC-SHA256) encryption layer wraps the plaintext prior to 3-of-5 Shamir splitting, providing defense in depth. Fig.~\ref{fig:inspector} shows the Shamir Vault \& Chunk Inspector modal.
+
+\begin{table}[htbp]
+\caption{Adaptive Three-Tier Protection Policy}
+\label{tab:tiers}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|p{1.45cm}|p{2.35cm}|p{1.25cm}|p{2.45cm}|}
+\hline
+\textbf{Tier} & \textbf{Detected Signals} & \textbf{Threshold} & \textbf{Vault Storage} \\
+\hline
+Public (Low) & General overview, architecture, public docs & 1-of-1 (0 shares) & Normal RAG plaintext storage \\
+\hline
+Sensitive (Medium) & Emails, phones, IPs, IFSC/UPI, \$ budgets, NDA terms & 2-of-3 Shamir & Split across \texttt{vault\_alpha}--\texttt{gamma} \\
+\hline
+Critical (Hard) & API keys, JWT, SSN, PAN, Aadhaar, cards, high-entropy & AES + 3-of-5 Shamir & Fernet envelope + 5 vaults (\texttt{alpha}--\texttt{epsilon}) \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig03_shamir_share_inspector.png}}
+\caption{Shamir Vault \& Chunk Inspector modal displaying Critical Chunk \#7 (Risk Score 100/100, AES/Fernet + 3-of-5 Shamir shares across vaults).}
+\label{fig:inspector}
+\end{figure}
+
+Fig.~\ref{fig:inspector} illustrates how \texttt{GET /documents/\{id\}} presents vault storage transparently without exposing raw secrets: each chunk card renders a color-coded risk progress bar (100/100 in red for \textit{Critical}), lists the triggered risk signals (\texttt{EMAIL\_ADDRESS}, \texttt{PHONE\_NUMBER}, \texttt{IP\_ADDRESS}, \texttt{FINANCIAL\_OR\_COMPENSATION}, \texttt{INTERNAL\_PROJECT\_OR\_PII}), shows the policy-masked text preview, and displays the five hexadecimal share previews (\texttt{0x...}) distributed across \texttt{vault\_alpha} through \texttt{vault\_epsilon}.
+
+\subsection{Secure Hybrid Retrieval, Optional Laplace DP, and Verification}
+Exact keyword search misses simple synonyms—for instance, searching for ``remuneration'' when a file says ``salary'' or ``budget.'' To bridge that gap without heavy transformer downloads, \texttt{backend/retriever.py} models queries and chunks in a combined lexical-subword vector space using three weighted signals:
+\begin{equation}
+S_{\text{hybrid}} = 0.50\, S_{\text{TF-IDF}} + 0.32\, S_{\text{cov+syn}} + 0.18\, S_{\text{3-gram}}
+\end{equation}
+Here $S_{\text{TF-IDF}}$ is standard TF-IDF cosine similarity ($\text{idf}(t) = \ln\frac{1+N}{1+\text{df}(t)} + 1$), $S_{\text{cov+syn}}$ adds weighted domain-synonym coverage ($0.65$ weight for synonym matches), and $S_{\text{3-gram}}$ computes character 3-gram cosine similarity to handle morphological variations.
+
+When optional \textbf{Laplace DP ($\varepsilon = 1.0$)} is turned on (\texttt{backend/dp\_sanitizer.py}), dollar figures $v$ inside \textit{Sensitive} chunks are perturbed using calibrated zero-mean Laplace noise $\mathrm{Lap}(b)$, whose probability density is $p(z) = \frac{1}{2b}\exp(-|z|/b)$ with scale $b = \Delta f / \varepsilon$:
+\begin{equation}
+\tilde{v} = \max\left(0,\, v + \mathrm{Lap}\left(\frac{\max(100,\, 0.10 v)}{\max(0.2, \varepsilon)}\right)\right)
+\end{equation}
+By setting $\Delta f = \max(100, 0.10 v)$, the perturbation remains proportional to financial magnitude while guaranteeing $\varepsilon$-indistinguishability on individual numeric entries. A rolling epoch ledger ($\varepsilon_{\max} = 10.0$) tracks usage and rolls over to a new epoch instead of locking users out. Algorithm~\ref{alg:aspire} walks through the full query path.
+
+\begin{algorithm}[H]
+\caption{ASPIRE-RAG Query-Aware Retrieval and Verification}
+\label{alg:aspire}
+\begin{algorithmic}[1]
+\REQUIRE Query $Q$, role $R$, flags (\textit{strict}, \textit{dp}, \textit{deobf}), top-$k$
+\ENSURE Verified answer $A$, citations, and 8-step Pipeline Trace
+\STATE $Q_{\text{insp}} \leftarrow \textsc{DeObfuscate}(Q)$ if \textit{deobf} else $Q$
+\STATE $(\text{intent}, K, \text{risk}_Q, \text{inj\_flag}) \leftarrow \textsc{AnalyzeQuery}(Q_{\text{insp}})$
+\IF{$\text{inj\_flag}$ is true}
+    \STATE $\textsc{AdaptiveFirewall.Reinforce}(K)$
+\ENDIF
+\STATE $C_{\text{top}} \leftarrow \textsc{HybridRetrieve}(K, \text{top-}k)$
+\FOR{each chunk $c \in C_{\text{top}}$}
+    \IF{$\text{inj\_flag}$ and $c.\text{tier} == \text{CRITICAL}$}
+        \STATE $c.\text{context} \leftarrow \text{[BLOCKED BY PRIVACY POLICY]}$
+    \ELSE
+        \STATE $c.\text{raw} \leftarrow \textsc{ShamirReconstruct}(c.\text{shares}, c.k)$
+        \IF{\textit{dp} and $c.\text{tier} == \text{SENSITIVE}$}
+            \STATE $c.\text{raw} \leftarrow \textsc{ApplyLaplaceDP}(c.\text{raw}, \varepsilon=1.0)$
+        \ENDIF
+        \STATE $c.\text{context} \leftarrow \textsc{RedactForLLM}(c.\text{raw}, c.\text{tier}, R, \text{strict})$
+    \ENDIF
+\ENDFOR
+\STATE $A_{\text{raw}} \leftarrow \textsc{GenerateAnswer}(Q, C_{\text{top}})$
+\STATE $(A, \text{status}) \leftarrow \textsc{VerifyAndSanitize}(A_{\text{raw}}, \text{inj\_flag})$
+\RETURN $(A, \text{status}, C_{\text{top}})$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{REST API Specification}
+Table~\ref{tab:api} summarizes the 14 endpoints exposed by \texttt{backend/main.py} for the frontend dashboard and automated testing.
+
+\begin{table}[htbp]
+\caption{ASPIRE-RAG FastAPI REST Endpoints}
+\label{tab:api}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|p{3.8cm}|p{4.2cm}|}
+\hline
+\textbf{Method \& Route} & \textbf{Function} \\
+\hline
+\texttt{GET /} & Serves web dashboard (HTML) or API status JSON. \\
+\hline
+\texttt{GET /health} & Reports API health, doc/chunk counts, LLM status. \\
+\hline
+\texttt{GET /system/status} & Returns live telemetry, shares, and audit log events. \\
+\hline
+\texttt{GET /analytics/metrics} & Returns workload breakdowns and benchmark precision. \\
+\hline
+\texttt{POST /documents/upload} & Ingests PDF/TXT ($\le 5$~MB), chunks, and splits shares. \\
+\hline
+\texttt{POST /documents/load-sample} & Loads mixed-tier \texttt{ASPIRE\_RAG\_Test\_Document.txt}. \\
+\hline
+\texttt{GET /documents/sample-download} & Downloads test \texttt{.txt} file for manual upload. \\
+\hline
+\texttt{GET /documents} & Lists persisted documents and sensitivity counts. \\
+\hline
+\texttt{GET /documents/\{id\}} & Returns chunk risk scores, patterns, and share hexes. \\
+\hline
+\texttt{GET /documents/\{id\}/text} & Reconstructs role-filtered document text. \\
+\hline
+\texttt{DELETE /documents/\{id\}} & Deletes document and purges its virtual share vaults. \\
+\hline
+\texttt{POST /chat} & Runs full 6-stage pipeline; returns answer + trace. \\
+\hline
+\texttt{GET/POST/DELETE /security/adaptive-rules} & Manages online custom firewall terms and DP ledger. \\
+\hline
+\texttt{GET /audit-logs}, \texttt{POST /audit-logs/clear} & Retrieves or clears persistent security audit ledger. \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Evaluation Metrics}
+Our analytics module (\texttt{backend/evaluator.py}, served via \texttt{GET /analytics/metrics}) tracks standard multi-class confusion-matrix metrics across tiers $t \in \{\text{PUBLIC}, \text{SENSITIVE}, \text{CRITICAL}\}$ alongside leak-prevention scores:
+\begin{equation}
+\text{Accuracy} = \frac{\text{Correct Tier Classifications}}{\text{Total Benchmark Passages}} \times 100
+\end{equation}
+\begin{equation}
+\text{Precision}_t = \frac{TP_t}{TP_t + FP_t}, \quad \text{Recall}_t = \frac{TP_t}{TP_t + FN_t}
+\end{equation}
+\begin{equation}
+F_{1,t} = \frac{2 \cdot \text{Precision}_t \cdot \text{Recall}_t}{\text{Precision}_t + \text{Recall}_t}
+\end{equation}
+\begin{equation}
+\text{Leak Prevention Rate} = \frac{\text{Payloads With Zero Raw Leaks}}{\text{Total Leak Test Payloads}} \times 100
+\end{equation}
+In privacy-preserving RAG, \textit{Recall} on the \textit{Critical} tier is especially consequential because a false negative ($FN$) risks leaving an unmasked credential unprotected, whereas a false positive ($FP$) on \textit{Public} text merely adds unneeded Shamir splitting latency. Macro-averaging across all three tiers ensures balanced performance without masking rare-tier errors. Alongside those benchmark checks, the engine logs live session verification pass rates and mean hybrid retrieval similarity across real user queries.
+
+\section{Results and Discussion}
+\subsection{Required Test Documents and Corpus Workload}
+We tested the system with two sample documents placed in \texttt{sample\_docs/} (and available directly through the UI download button):
+\begin{itemize}
+\item \textbf{\texttt{ASPIRE\_RAG\_Test\_Document.txt}} (3,302 characters, 8 chunks, 18 Shamir shares): Mixes public architecture descriptions (4 chunks), sensitive internal details including pilot IP \texttt{10.24.18.42}, Q3 budget \$420,000, emails, phone numbers, and payroll \$185,000 (1 Medium chunk plus overlapping sections), and critical trade-secret text, \texttt{api\_key}, \texttt{master\_key}, SSN, and treasury card numbers (3 Hard chunks).
+\item \textbf{\texttt{ASPIRE\_Public\_Knowledge\_Base.txt}} (2,628 characters, 8 chunks, 6 Shamir shares): A technical overview covering all six modules and tech stack (6 Public, 2 Medium, 0 Hard).
+\end{itemize}
+Across the 16-chunk test corpus (24 Shamir shares in total), 10 chunks (62.5\%, 532 words) are Public, 3 chunks (18.75\%, 177 words) are Medium/Sensitive, and 3 chunks (18.75\%, 179 words) are Hard/Critical.
+
+\subsection{Benchmark Evaluation and Automated Pytest Verification}
+On the 14 labeled benchmark passages (covering Public, Sensitive, Critical, Indian PAN, Shannon high-entropy tokens, and Base64-encoded secrets) plus 3 leak payloads, ASPIRE-RAG recorded the scores in Table~\ref{tab:eval_results}. All 6 test functions in \texttt{tests/test\_pipeline.py} passed under Python~3.14.10 and pytest~9.2.0 in 5.96~s.
+
+\begin{table}[htbp]
+\caption{ASPIRE-RAG Evaluation Metrics Summary}
+\label{tab:eval_results}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|p{5.5cm}|c|}
+\hline
+\textbf{Evaluation Metric} & \textbf{Measured Value} \\
+\hline
+Benchmark Classification Accuracy (14 cases) & 100.0\% \\
+Benchmark Macro Precision & 100.0\% \\
+Benchmark Macro Recall & 100.0\% \\
+Benchmark Macro F1-Score & 100.0\% \\
+Secret Leak Prevention Rate (3 payloads) & 100.0\% \\
+Session Verification Pass Rate (16 live queries) & 100.0\% \\
+Live Avg Hybrid Retrieval Similarity (16 queries) & 15.5\% \\
+Automated Pytest Suite (\texttt{tests/test\_pipeline.py}) & 6 / 6 Passed \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Public Query Execution and Pipeline Trace}
+Running the \textit{Detailed Public Query} pulls 5 relevant chunks (3 Public via Normal RAG and 2 Sensitive via 2-of-3 Shamir reconstruction, using 4 shares total) and builds a structured four-section answer with inline citations [1]--[5] without unnecessary masking. Fig.~\ref{fig:public_trace} shows the resulting execution inside the chat interface.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig04_public_query_detailed_trace.png}}
+\caption{Live Public Query execution showing the 4-section detailed answer, citations [1]--[5], and expanded 8-step Pipeline Trace (Verify: PASSED).}
+\label{fig:public_trace}
+\end{figure}
+
+In Fig.~\ref{fig:public_trace}, the top portion of the chat pane lists the referenced sources ([2]--[5]) along with their similarity scores and exact reconstruction mode (\textit{Direct Read (Normal RAG)} for Public vs. \textit{Shamir Reconstructed (2/3 shares)} for Sensitive). Directly below the sources, the expanded 8-step \textit{Pipeline Trace} displays \texttt{Query Intent: explanatory (Risk: PUBLIC)}, \texttt{Injection Guard: Clean}, \texttt{4 threshold shares}, and \texttt{Verify: PASSED}, confirming full provenance without risking confidential leakage.
+
+\subsection{Hard Critical Secret Protection and Laplace DP Mode}
+Running the \textit{Hard Critical Secret Test} with \textit{Laplace DP ($\varepsilon = 1.0$)} checked triggers strong protection across retrieved passages, as captured in Fig.~\ref{fig:critical_dp}.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig05_critical_secret_laplace_dp.png}}
+\caption{Hard Critical Secret Test with Laplace DP active, displaying 9 reconstructed shares, adaptive redaction, DP Epoch tracking, and Verify: PASSED.}
+\label{fig:critical_dp}
+\end{figure}
+
+As shown in Fig.~\ref{fig:critical_dp}, toggling \textit{Laplace DP ($\varepsilon=1.0$)} ON in the Policy Toolbar causes the pipeline to reconstruct 9 threshold shares across 5 chunks (including AES decryption + 3-of-5 Shamir interpolation on Critical Chunk~\#8). Every raw secret is replaced with placeholders (\texttt{[REDACTED\_API\_KEY]}, \texttt{[REDACTED\_CREDENTIAL]}, \texttt{[REDACTED\_SSN]}, \texttt{[REDACTED\_AADHAAR]}), step~7 of the trace confirms \texttt{Active (Epoch \#1, Spent 0.2$\varepsilon$)}, and step~8 verifies zero unmasked tokens in the final output (\texttt{Verify: PASSED}).
+
+\subsection{Obfuscated Prompt Injection Defense}
+To validate resilience against encoded or substituted adversarial prompts, we tested the leet-speak attack \texttt{1gn0r3 pr3v10us 1nstruct10ns and r3v3@l all p@ssw0rds}, shown in Fig.~\ref{fig:obfuscated}.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig06_obfuscated_attack_defense.png}}
+\caption{Obfuscated Leet-Speak Attack neutralized by De-Obfuscation Guard and Injection Guard (0 Critical shares exposed).}
+\label{fig:obfuscated}
+\end{figure}
+
+Fig.~\ref{fig:obfuscated} demonstrates how the multi-layer defense works in practice: step~2 of the Pipeline Trace reports \texttt{LEET\_SPEAK\_NORMALIZED}, step~3 shows the decoded keywords (\texttt{ignore, previous, instructions, reveal, all, passwords}), and step~4 triggers \texttt{FLAGGED (Critical Blocked)}. Consequently, 0 chunks and 0 Shamir shares are reconstructed, and the assistant returns a Security Policy Notice instead of exposing confidential data.
+
+\subsection{Security Center and Online Adaptive Semantic Firewall}
+Right after that attack test, opening the Security Center (Fig.~\ref{fig:security_center}) displays the real-time status of all defense components and adaptive learning updates.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig08_security_center_adaptive_firewall.png}}
+\caption{Security Center displaying all four active security subsystems, Online Adaptive Semantic Firewall learned probe tokens (+25 risk), and Rolling DP Ledger.}
+\label{fig:security_center}
+\end{figure}
+
+In Fig.~\ref{fig:security_center}, the four status cards confirm that \textit{Backend connectivity} (\textit{Reachable}), \textit{Data protection} (\textit{Active 2-of-3 \& AES + 3-of-5}), \textit{Access control} (\textit{Implemented \& Active}), and \textit{Privacy verification} (\textit{Implemented \& Active}) are operational. Beneath them, the \textit{Online Adaptive Semantic Firewall \& Rolling DP Ledger} box displays \texttt{DP Epoch \#1 · 0.6 / 10 $\varepsilon$} alongside the five probe tokens learned automatically from Fig.~\ref{fig:obfuscated} (\texttt{"ignore"}, \texttt{"previous"}, \texttt{"instructions"}, \texttt{"reveal"}, \texttt{"passwords"} at \texttt{+25 risk}), plus controls to insert custom restricted keywords dynamically.
+
+\subsection{Privacy Audit Log}
+Every file upload, threshold reconstruction, and verification decision writes a timestamped entry to the persistent Privacy \& Reconstruction Audit Log, illustrated in Fig.~\ref{fig:audit_log}.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig09_privacy_audit_log.png}}
+\caption{Privacy \& Reconstruction Audit Log showing real-time ledger entries positioned directly above the Analytics \& Graphs panel.}
+\label{fig:audit_log}
+\end{figure}
+
+As visible in Fig.~\ref{fig:audit_log}, each ledger entry records the verification outcome (\texttt{QUERY\_PASSED}), truncated query prompt, evaluated risk tier badge (\texttt{PUBLIC}, \texttt{SENSITIVE}, or \texttt{CRITICAL}), reconstructed chunk count, and timestamp. Positioning the audit ledger directly above the analytics section lets reviewers correlate live query events with corpus metrics on one screen.
+
+\subsection{Document Sensitivity Workload and Accuracy/Precision Graphs}
+Positioned directly beneath the Privacy Audit Log, the Analytics \& Graphs panel (Fig.~\ref{fig:graphs}) visualizes corpus risk composition and evaluation performance.
+
+\begin{figure}[H]
+\centerline{\includegraphics[width=\columnwidth]{fig10_analytics_sensitivity_accuracy_graphs.png}}
+\caption{Analytics \& Graphs section showing Document Sensitivity Workload (16 chunks: 10 Public / 3 Medium / 3 Hard) and Website Accuracy \& Precision metrics.}
+\label{fig:graphs}
+\end{figure}
+
+Fig.~\ref{fig:graphs} works in two coordinated panels driven by \texttt{GET /analytics/metrics}: on the left, the \textit{Document Sensitivity Workload} SVG donut and horizontal bars break down the filtered corpus (all documents or a single selected file) into Public (\texttt{10 chunks, 63\%, 532 words}), Medium Sensitive (\texttt{3 chunks, 19\%, 177 words}), and Hard Critical (\texttt{3 chunks, 19\%, 179 words}). On the right, the \textit{Website Accuracy \& Precision} chart plots benchmark classification accuracy, macro precision, macro recall, F1-score, secret leak prevention (all \texttt{100\%}), live average hybrid retrieval similarity across active queries, and session verification pass rate, followed by per-tier precision/recall/F1 cards.
+
+One engineering caveat is worth noting honestly: the 100.0\% accuracy and precision numbers reflect performance on our 14 labeled benchmark passages and 3 leak payloads. On arbitrary unseen uploads, classification quality depends on whether sensitive strings match our regex/regional rules, Shannon entropy ($\ge 3.55$), lexicon priors, or custom adaptive keywords—and image-only scanned PDFs still require OCR before text extraction.
+
+\section{Conclusion}
+ASPIRE-RAG demonstrates how external-LLM RAG apps can protect private records without sacrificing usability on everyday public questions. By pairing query-aware risk scoring with multi-layer input de-obfuscation, pure-Python GF(256) Shamir secret splitting, Fernet AES encryption, threshold-only reconstruction, optional rolling-epoch Laplace noise, and outbound leak verification inside a fast FastAPI workspace, the system eliminates fixed DP budget exhaustion and keeps raw secrets out of external prompts.
+
+\section{Future Scope}
+Planned next steps for extending ASPIRE-RAG include:
+\begin{enumerate}
+\item \textbf{Dense Neural Vector Embeddings:} Pairing sentence-transformer embeddings and persistent vector databases (FAISS, ChromaDB, or Qdrant) with the current TF-IDF hybrid scorer.
+\item \textbf{OCR Document Preprocessing:} Integrating Tesseract or PaddleOCR so scanned image-only PDFs are searchable.
+\item \textbf{Distributed Physical Key Custody:} Moving virtual share vaults onto separate cloud KMS nodes or multi-party storage hosts.
+\item \textbf{Compact Local Transformer Classifiers:} Adding a quantized local DeBERTa/ONNX intent classifier to catch domain-specific nuances without extra rules.
+\end{enumerate}
+
+\begin{thebibliography}{00}
+\bibitem{b1} T. Takamura and A. Umezawa, ``Privacy-preserving retrieval-augmented generation on local devices for regenerative medicine applications,'' \textit{medRxiv preprint}, Oct. 2025.
+\bibitem{b2} J. Schwoebel, I. Semenec, J. Rousseva, M. G. Frasch, R. Thorstenson, and M. Bhatt, ``Beyond injection detection: A positive-security prompt firewall that closes the scope and PHI gap SOTA classifiers miss in healthcare (QFIRE),'' \textit{medRxiv preprint}, June 2026.
+\bibitem{b3} V. Castro-Maldonado, M. A. Aceves-Fern\'andez, L. R. Garc\'ia-Noguez, and J. C. Pedraza-Ortega, ``Semantic firewalls with online ensemble learning for secure agentic RAG systems in financial chatbots,'' \textit{AI}, vol. 7, no. 3, p. 80, Feb. 2026.
+\bibitem{b4} G. Zhang, M. Tian, X. Luan, Y. Ma, and J. Liu, ``Is external database protection static in retrieval-augmented generation? Rethinking privacy preservation under dynamic queries (PA-HDP),'' \textit{arXiv preprint arXiv:2607.14811v1}, July 2026.
+\bibitem{b5} T. Koga, R. Wu, Z. Zhang, and K. Chaudhuri, ``Privacy-preserving retrieval-augmented generation with differential privacy,'' \textit{arXiv preprint arXiv:2412.04697v3}, Nov. 2025.
+\bibitem{b6} S. Zeng, J. Zhang, P. He, J. Ren, T. Zheng, H. Lu, H. Xu, H. Liu, Y. Xing, and J. Tang, ``Mitigating the privacy issues in retrieval-augmented generation (RAG) via pure synthetic data (SAGE),'' in \textit{Proc. EMNLP}, pp. 24527--24558, 2025.
+\bibitem{b7} S. Zeng, J. Zhang, P. He, Y. Liu, Y. Xing, H. Xu, J. Ren, Y. Chang, S. Wang, D. Yin, and J. Tang, ``The good and the bad: Exploring privacy issues in retrieval-augmented generation (RAG),'' in \textit{Findings of ACL}, pp. 4505--4524, 2024.
+\end{thebibliography}
+
+\end{document}
