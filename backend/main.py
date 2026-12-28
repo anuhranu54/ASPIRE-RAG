@@ -55,13 +55,16 @@ app.add_middleware(
 store = AspireStore()
 
 
+NO_CACHE_HEADERS = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+
+
 @app.get("/")
 def home(request: Request):
     """Serve frontend dashboard to browsers or JSON metadata to API clients."""
     accept = request.headers.get("accept", "")
     index_file = BASE_DIR / "index.html"
     if "text/html" in accept and index_file.exists():
-        return FileResponse(index_file)
+        return FileResponse(index_file, headers=NO_CACHE_HEADERS)
     return {
         "project": "ASPIRE-RAG",
         "version": APP_VERSION,
@@ -74,7 +77,7 @@ def serve_css():
     css_path = BASE_DIR / "style.css"
     if not css_path.exists():
         raise HTTPException(status_code=404, detail="style.css not found")
-    return FileResponse(css_path, media_type="text/css")
+    return FileResponse(css_path, media_type="text/css", headers=NO_CACHE_HEADERS)
 
 
 @app.get("/script.js")
@@ -82,7 +85,7 @@ def serve_js():
     js_path = BASE_DIR / "script.js"
     if not js_path.exists():
         raise HTTPException(status_code=404, detail="script.js not found")
-    return FileResponse(js_path, media_type="application/javascript")
+    return FileResponse(js_path, media_type="application/javascript", headers=NO_CACHE_HEADERS)
 
 
 @app.get("/health")
